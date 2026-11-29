@@ -1,6 +1,6 @@
 # Nether portal lighting for the Keychron Q6 Max
 
-Custom QMK RGB effect that turns the letter keys (plus `[ ] ; ' , . /`) into the inside of a nether portal. Those 33 keys breathe a soft purple, each with its own random phase. Pressing one drops a drop in the pond: a ripple spreads across the portal and reflects off its edges. Every other key stays dark.
+Custom QMK RGB effect that turns the letter keys (plus `[ ] ; ' , . /`) into the inside of a nether portal, with a second small portal on the numpad (`8 9`, `5 6`, `2 3`). The lit keys breathe a soft purple, each with its own random phase. Pressing one drops a drop in the pond: a ripple spreads across that portal and reflects off its edges. The two portals are separate ponds. Every other key stays dark.
 
 The effect runs inside the keyboard, so it works over USB, Bluetooth and 2.4GHz with nothing running on the PC. Caps Lock, wireless, battery indicators and the idle sleep are unchanged. Brightness and speed controls still apply.
 
@@ -20,7 +20,7 @@ Target: Keychron Q6 Max, ANSI with knob (`keychron/q6_max/ansi_encoder`), on Key
 
 Idle: each portal key breathes between ~25% and ~70% brightness over 4 seconds, with a fixed random phase per key and a slight violet to magenta hue drift.
 
-Ripple: the portal's footprint (the union of the 33 keys, with dark keys as walls) is covered by a fine 2D grid running a damped wave equation. A key press drops a smooth bump at that key. The ring spreads out, bounces off the edges of the glowing area and fades in about 2 seconds. A key's brightness boost is the mean wave height under it. Edge cells absorb a little, so each bounce is dimmer.
+Ripple: each portal's footprint (the union of its keys, with dark keys as walls) is covered by a fine 2D grid running a damped wave equation. The gap between the letters and the numpad is a wall too, so they ripple independently. A key press drops a smooth bump at that key. The ring spreads out, bounces off the edges of the glowing area and fades in about 2 seconds. A key's brightness boost is the mean wave height under it. Edge cells absorb a little, so each bounce is dimmer.
 
 ## Preview
 

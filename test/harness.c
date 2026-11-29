@@ -4,7 +4,7 @@
 
 #include "nether_portal.h"
 
-static const uint8_t portal_leds[NP_CELLS] = {42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88};
+static const uint8_t portal_leds[NP_CELLS] = {42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 59, 60, 76, 77, 92, 93};
 
 int main(void) {
     np_reset();
@@ -12,6 +12,7 @@ int main(void) {
         if (frame == 10) np_press_led(67);
         if (frame == 60) np_press_led(42);
         if (frame == 61) np_press_led(88);
+        if (frame == 90) np_press_led(76);
         if (frame == 120) np_press_led(53);
         if (frame == 130) np_press_led(20); // not a portal key, must be ignored
         np_advance(1.0f / 60.0f);

@@ -35,11 +35,12 @@
 #define NP_Y_PER_KEY 12.19f
 
 // The ripple lives on a fine grid covering the union of the portal keys' footprints.
-// Gaps (dark keys) are walls, so waves reflect off the edge of the glowing area.
+// Gaps (dark keys) are walls, so waves reflect off the edge of the glowing area and
+// the main and numpad portals are separate ponds.
 #define NP_GRID_DX 0.25f
 #define NP_GRID_U0 1.0f
 #define NP_GRID_V0 1.7f
-#define NP_GRID_W 48
+#define NP_GRID_W 81
 #define NP_GRID_H 13
 #define NP_GRID_N (NP_GRID_W * NP_GRID_H)
 #define NP_KEY_CELLS_MAX 900
@@ -49,7 +50,8 @@ typedef struct {
     uint8_t x, y;
 } np_cell_def_t;
 
-// Q..], A..', Z../ with their LED index and g_led_config position.
+// Main portal: Q..], A..', Z../. Numpad portal: 8 9, 5 6, 2 3.
+// Each entry is the LED index and its g_led_config position.
 static const np_cell_def_t cells[NP_CELLS] = {
     {42, 16, 27}, {43, 26, 27}, {44, 36, 27}, {45, 47, 27}, {46, 57, 27}, {47, 68, 27},
     {48, 78, 27}, {49, 89, 27}, {50, 99, 27}, {51, 109, 27}, {52, 120, 27}, {53, 130, 27},
@@ -57,6 +59,7 @@ static const np_cell_def_t cells[NP_CELLS] = {
     {69, 81, 40}, {70, 91, 40}, {71, 102, 40}, {72, 112, 40}, {73, 123, 40},
     {79, 23, 52}, {80, 34, 52}, {81, 44, 52}, {82, 55, 52}, {83, 65, 52}, {84, 76, 52},
     {85, 86, 52}, {86, 96, 52}, {87, 107, 52}, {88, 117, 52},
+    {59, 203, 27}, {60, 214, 27}, {76, 203, 40}, {77, 214, 40}, {92, 203, 52}, {93, 214, 52},
 };
 
 enum { NB_L = 1, NB_R = 2, NB_U = 4, NB_D = 8 };

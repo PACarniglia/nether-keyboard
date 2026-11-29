@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define NP_CELLS 33
+#define NP_CELLS 39
 #define NP_MAX_NEIGHBORS 12
 
 typedef struct {

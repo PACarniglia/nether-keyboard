@@ -18,6 +18,7 @@ for (let frame = 0; frame < 240; frame++) {
   if (frame === 10) np.pressLed(67);
   if (frame === 60) np.pressLed(42);
   if (frame === 61) np.pressLed(88);
+  if (frame === 90) np.pressLed(76);
   if (frame === 120) np.pressLed(53);
   if (frame === 130) np.pressLed(20);
   np.advance(1 / 60);
@@ -34,5 +35,13 @@ for (let frame = 0; frame < 240; frame++) {
     }
   }
 }
-for (const led of [20, 41, 54]) if (np.getHsv(led, 255) !== null) throw new Error(`LED ${led} should stay dark`);
+for (const led of [20, 41, 54, 58, 75, 91]) if (np.getHsv(led, 255) !== null) throw new Error(`LED ${led} should stay dark`);
+
+// The numpad portal is a separate pond: pressing it must not disturb the main portal.
+const iso = new NetherPortal();
+iso.pressLed(76);
+for (let f = 0; f < 120; f++) iso.advance(1 / 60);
+const mainLeak = Math.max(...CELLS.slice(0, 33).map((_, k) => iso.ripple(k)));
+const padRipple = Math.max(...CELLS.slice(33).map((_, k) => iso.ripple(33 + k)));
+if (mainLeak > 1e-9 || padRipple <= 0) throw new Error(`ponds not isolated: main ${mainLeak}, numpad ${padRipple}`);
 console.log(`parity ok: ${checked} samples, worst channel difference ${worst}`);
