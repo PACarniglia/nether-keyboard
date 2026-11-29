@@ -19,7 +19,7 @@ export const PARAMS = {
   heightLimit: 2.0,
   rippleGain: 5.0,
   rippleValue: 0.6,
-  rippleDesat: 0.5,
+  rippleDesat: 0.15,
   rippleHue: 14,
   flashTau: 0.22,
   clockWrap: 44,

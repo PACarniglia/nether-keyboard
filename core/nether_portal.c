@@ -24,7 +24,7 @@
 #define NP_HEIGHT_LIMIT 2.0f
 #define NP_RIPPLE_GAIN 5.0f
 #define NP_RIPPLE_VALUE 0.6f
-#define NP_RIPPLE_DESAT 0.5f
+#define NP_RIPPLE_DESAT 0.15f
 #define NP_RIPPLE_HUE 14.0f
 #define NP_FLASH_TAU 0.22f
 // Common multiple of the pulse and hue periods, keeps float phases precise on long uptimes.
