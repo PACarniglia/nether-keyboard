@@ -1,0 +1,4 @@
+dist/
+build/
+test/harness.exe
+node_modules/

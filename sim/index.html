@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nether portal preview - Keychron Q6 Max</title>
+<style>
+  body { background: #0b0b10; color: #aab; font: 14px system-ui, sans-serif; margin: 0; padding: 24px; }
+  #board { position: relative; margin: 16px 0 24px; background: #14141c; border-radius: 12px; padding: 16px; }
+  .key { position: absolute; box-sizing: border-box; border-radius: 6px; background: #000; border: 1px solid #1c1c26;
+         font-size: 11px; color: #333; display: flex; align-items: center; justify-content: center; user-select: none; }
+  .key.lit { cursor: pointer; color: rgba(255,255,255,.55); border-color: transparent; }
+  #controls { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 24px; }
+  label { display: flex; align-items: center; gap: 8px; }
+  label span.name { width: 130px; }
+  label output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; }
+  button { background: #2a2540; color: #ccd; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  pre { background: #14141c; padding: 12px; border-radius: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h2>Nether portal preview</h2>
+<p>Type A-Z or <code>[ ] ; ' , . /</code>, or click a key. Other keys stay dark and do nothing. Brightness and speed model the keyboard's own controls.</p>
+<div id="board"></div>
+<div id="controls"></div>
+<p><button id="auto">Auto-type</button> <button id="dump">Show tuned values</button></p>
+<pre id="values" hidden></pre>
+<script type="module">
+import { NetherPortal, PARAMS, hsvToRgb } from "./nether.js";
+import { KEYS } from "./layout.js";
+
+const UNIT = 44;
+const board = document.getElementById("board");
+board.style.width = 21.5 * UNIT + 44 + "px";
+board.style.height = 5.25 * UNIT + 44 + "px";
+const els = new Map();
+for (const k of KEYS) {
+  const el = document.createElement("div");
+  el.className = "key";
+  el.style.left = 16 + k.x * UNIT + "px";
+  el.style.top = 16 + k.y * UNIT + "px";
+  el.style.width = k.w * UNIT - 3 + "px";
+  el.style.height = k.h * UNIT - 3 + "px";
+  el.textContent = k.label;
+  board.appendChild(el);
+  els.set(k.led, { el, key: k });
+}
+
+const np = new NetherPortal(PARAMS);
+const settings = { brightness: 255, speed: 127 };
+for (const [led, e] of els) if (np.ledToCell.has(led)) {
+  e.el.classList.add("lit");
+  e.el.addEventListener("mousedown", () => np.pressLed(led));
+}
+
+const labelToLed = new Map();
+for (const [led, e] of els) if (np.ledToCell.has(led)) labelToLed.set(e.key.label.toUpperCase(), led);
+addEventListener("keydown", (ev) => {
+  if (ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const led = labelToLed.get(ev.key.toUpperCase());
+  if (led !== undefined) np.pressLed(led);
+});
+
+const controls = document.getElementById("controls");
+function slider(name, get, set, min, max, step, onInput) {
+  const wrap = document.createElement("label");
+  wrap.innerHTML = `<span class="name">${name}</span><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
+  const input = wrap.querySelector("input"), out = wrap.querySelector("output");
+  input.value = get(); out.textContent = get();
+  input.addEventListener("input", () => { set(+input.value); out.textContent = input.value; onInput && onInput(); });
+  controls.appendChild(wrap);
+}
+slider("Brightness (0-255)", () => settings.brightness, (v) => (settings.brightness = v), 0, 255, 1);
+slider("Speed (0-255)", () => settings.speed, (v) => (settings.speed = v), 16, 255, 1);
+const tune = [
+  ["waveSpeed", "Ripple speed (keys/s)", 1, 10, 0.1],
+  ["waveDamp", "Wave damping", 0, 6, 0.1],
+  ["edgeDamp", "Edge absorption", 0, 30, 0.5],
+  ["heightDecay", "Height decay", 0, 5, 0.1],
+  ["bumpSigma", "Drop size", 0.15, 0.8, 0.05],
+  ["rippleGain", "Ripple gain", 0.5, 8, 0.1],
+  ["rippleValue", "Ripple brightness", 0, 1, 0.05],
+  ["rippleDesat", "Ripple whiteness", 0, 1, 0.05],
+  ["pressImpulse", "Press strength", 0.2, 2, 0.05],
+  ["pulsePeriod", "Pulse period (s)", 1, 10, 0.5],
+  ["vMin", "Idle min brightness", 0, 1, 0.05],
+  ["vMax", "Idle max brightness", 0, 1, 0.05],
+  ["hueBase", "Base hue", 170, 230, 1],
+  ["hueDrift", "Hue drift", 0, 30, 1],
+];
+for (const [key, name, min, max, step] of tune) {
+  slider(name, () => PARAMS[key], (v) => (PARAMS[key] = v), min, max, step);
+}
+
+document.getElementById("dump").addEventListener("click", () => {
+  const pre = document.getElementById("values");
+  pre.hidden = false;
+  pre.textContent = JSON.stringify(PARAMS, null, 2);
+});
+
+let autoTimer = null;
+document.getElementById("auto").addEventListener("click", (ev) => {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; ev.target.textContent = "Auto-type"; return; }
+  ev.target.textContent = "Stop";
+  const leds = [...np.ledToCell.keys()];
+  autoTimer = setInterval(() => np.pressLed(leds[Math.floor(Math.random() * leds.length)]), 180);
+});
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(now - last, 100);
+  last = now;
+  np.advance((dt / 1000) * (Math.max(settings.speed, 16) / 127));
+  for (const [led, e] of els) {
+    const c = np.getHsv(led, settings.brightness);
+    e.el.style.background = c ? `rgb(${hsvToRgb(c).join(",")})` : "#000";
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__np = np; // used by tests
+</script>
+</body>
+</html>
