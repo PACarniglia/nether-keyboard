@@ -1,6 +1,6 @@
 # Nether portal lighting for the Keychron Q6 Max
 
-Custom QMK RGB effect that turns the letter keys (plus `[ ] ; ' , . /`) into the inside of a nether portal, with a second small portal on the numpad (`8 9`, `5 6`, `2 3`). The lit keys breathe a soft purple, each with its own random phase. Pressing one drops a drop in the pond: a ripple spreads across that portal and reflects off its edges. The two portals are separate ponds. Every other key stays dark.
+Custom QMK RGB effect that turns the letter keys (A–Z) into the inside of a nether portal, with a second small portal on the numpad (`8 9`, `5 6`, `2 3`). This matches the portal caps in the Very Cool × Minecraft Nether keycap set. The lit keys breathe a soft purple, each with its own random phase. Pressing one drops a drop in the pond: a ripple spreads across that portal and reflects off its edges. The two portals are separate ponds. Every other key stays dark.
 
 The effect runs inside the keyboard, so it works over USB, Bluetooth and 2.4GHz with nothing running on the PC. Caps Lock, wireless, battery indicators and the idle sleep are unchanged. Brightness and speed controls still apply.
 
