@@ -7,24 +7,24 @@
 
 // Tunables. sim/nether.js mirrors these values.
 #define NP_PULSE_PERIOD 4.0f
-#define NP_V_MIN 0.25f
-#define NP_V_MAX 0.70f
-#define NP_HUE_BASE 198.0f
-#define NP_HUE_DRIFT 8.0f
+#define NP_V_MIN 0.20f
+#define NP_V_MAX 0.50f
+#define NP_HUE_BASE 194.0f
+#define NP_HUE_DRIFT 3.0f
 #define NP_HUE_PERIOD 11.0f
 #define NP_SAT_IDLE 235.0f
-#define NP_WAVE_SPEED 4.0f   // keys per second
-#define NP_WAVE_DAMP 0.8f    // per second
+#define NP_WAVE_SPEED 3.0f   // keys per second
+#define NP_WAVE_DAMP 1.5f    // per second
 #define NP_EDGE_DAMP 1.5f    // extra damping on boundary cells; sets how much a bounce is dimmed
-#define NP_HEIGHT_DECAY 0.3f // per second, drains the leftover average displacement
+#define NP_HEIGHT_DECAY 4.3f // per second, drains the leftover average displacement
 #define NP_STEP_DT (1.0f / 120.0f)
 #define NP_MAX_STEPS 8
-#define NP_BUMP_SIGMA 0.45f  // keys
-#define NP_PRESS_IMPULSE 1.0f
+#define NP_BUMP_SIGMA 0.2f  // keys
+#define NP_PRESS_IMPULSE 1.85f
 #define NP_HEIGHT_LIMIT 2.0f
-#define NP_RIPPLE_GAIN 5.0f
+#define NP_RIPPLE_GAIN 4.9f
 #define NP_RIPPLE_VALUE 0.6f
-#define NP_RIPPLE_DESAT 0.15f
+#define NP_RIPPLE_DESAT 0.1f
 #define NP_RIPPLE_HUE 14.0f
 #define NP_FLASH_TAU 0.22f
 // Common multiple of the pulse and hue periods, keeps float phases precise on long uptimes.
