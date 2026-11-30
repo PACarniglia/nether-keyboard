@@ -6,13 +6,20 @@
 #define NP_TWO_PI 6.2831853f
 
 // Tunables. sim/nether.js mirrors these values.
+// The brightness ones can be overridden at build time (see firmware/profiles/).
 #define NP_PULSE_PERIOD 4.0f
-#define NP_V_MIN 0.20f
-#define NP_V_MAX 0.50f
+#ifndef NP_V_MIN
+#    define NP_V_MIN 0.20f
+#endif
+#ifndef NP_V_MAX
+#    define NP_V_MAX 0.50f
+#endif
 #define NP_HUE_BASE 194.0f
 #define NP_HUE_DRIFT 3.0f
 #define NP_HUE_PERIOD 11.0f
-#define NP_SAT_IDLE 235.0f
+#ifndef NP_SAT_IDLE
+#    define NP_SAT_IDLE 235.0f
+#endif
 #define NP_WAVE_SPEED 3.0f   // keys per second
 #define NP_WAVE_DAMP 1.5f    // per second
 #define NP_EDGE_DAMP 1.5f    // extra damping on boundary cells; sets how much a bounce is dimmed
@@ -23,7 +30,9 @@
 #define NP_PRESS_IMPULSE 1.85f
 #define NP_HEIGHT_LIMIT 2.0f
 #define NP_RIPPLE_GAIN 4.9f
-#define NP_RIPPLE_VALUE 0.6f
+#ifndef NP_RIPPLE_VALUE
+#    define NP_RIPPLE_VALUE 0.6f
+#endif
 #define NP_RIPPLE_DESAT 0.1f
 #define NP_RIPPLE_HUE 14.0f
 #define NP_FLASH_TAU 0.22f

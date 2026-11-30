@@ -7,11 +7,15 @@
   QMK MSYS install directory (https://msys.qmk.fm).
 .PARAMETER SkipBuild
   Only apply the overlay.
+.PARAMETER Profile
+  Optional build profile from firmware\profiles (e.g. 'stock' for a brighter glow under opaque keycaps).
+  The output gets the profile name as a suffix.
 #>
 param(
     [string]$QmkDir = (Join-Path $env:LOCALAPPDATA 'nether-keyboard\keychron_qmk'),
     [string]$MsysDir = 'C:\QMK_MSYS',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [string]$Profile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,9 +51,14 @@ $board = "$QmkDir\keyboards\$($keyboard -replace '/', '\')"
 $target = "$board\keymaps\$keymapName"
 if (Test-Path $target) { Remove-Item $target -Recurse -Force }
 Copy-Item "$board\keymaps\keychron" $target -Recurse
-Copy-Item "$repo\firmware\*" $target -Force
+Copy-Item "$repo\firmware\*" $target -Force -Exclude 'profiles'
 Copy-Item "$repo\core\nether_portal.c", "$repo\core\nether_portal.h" $target -Force
-Write-Host "Overlay applied to $target"
+if ($Profile) {
+    $profileFile = "$repo\firmware\profiles\$Profile.mk"
+    if (-not (Test-Path $profileFile)) { throw "Unknown profile '$Profile' (no $profileFile)." }
+    Add-Content "$target\rules.mk" ("`n" + (Get-Content $profileFile -Raw))
+}
+Write-Host "Overlay applied to $target$(if ($Profile) { " (profile: $Profile)" })"
 
 if ($SkipBuild) { return }
 
@@ -59,5 +68,6 @@ Invoke-Msys "cd '$qmkUnix' && make git-submodule && make ${keyboard}:${keymapNam
 $bin = Get-ChildItem "$QmkDir\.build" -Filter "*_${keymapName}.bin" | Select-Object -First 1
 if (-not $bin) { throw 'Build finished but no .bin was produced.' }
 New-Item -ItemType Directory -Force "$repo\dist" | Out-Null
-Copy-Item $bin.FullName "$repo\dist\" -Force
-Write-Host "Firmware: $repo\dist\$($bin.Name)"
+$outName = if ($Profile) { "$($bin.BaseName)_$Profile.bin" } else { $bin.Name }
+Copy-Item $bin.FullName "$repo\dist\$outName" -Force
+Write-Host "Firmware: $repo\dist\$outName"

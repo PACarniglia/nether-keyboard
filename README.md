@@ -41,6 +41,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -QmkDir D:\qmk\keychr
 
 This clones Keychron's QMK fork (pinned commit) outside this folder, copies the `keychron` keymap to a new `nether` keymap, adds the overlay and builds. The firmware lands in `dist\`.
 
+Add `-Profile stock` for a brighter idle glow that's visible around the stock opaque keycaps. The values are in `firmware\profiles\stock.mk`, and the output is `dist\*_nether_stock.bin`. The default build is tuned for the translucent Nether keycaps.
+
 ## Flash
 
 1. Put the keyboard in bootloader (DFU) mode: unplug USB, set the mode switch to **Cable**, hold **Esc** (or the reset button under the space bar) and plug USB back in.
