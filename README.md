@@ -14,7 +14,7 @@ Target: Keychron Q6 Max, ANSI with knob (`keychron/q6_max/ansi_encoder`), on Key
 | `firmware/` | QMK glue: the effect registration (`rgb_matrix_user.inc`), key-press hook, config and rules. |
 | `sim/` | Browser preview with the real key layout, using a JS port of the core. |
 | `test/` | Checks that the JS port and the C core produce the same colours. |
-| `scripts/` | `build.ps1` builds the firmware, `gen_layout.js` regenerates `sim/layout.js`. |
+| `scripts/` | `build.ps1` builds the firmware, `flash.ps1` flashes it, `gen_layout.js` regenerates `sim/layout.js`. |
 
 ## How it works
 
@@ -45,11 +45,40 @@ Add `-Profile stock` for a brighter idle glow that's visible around the stock op
 
 ## Flash
 
-1. Put the keyboard in bootloader (DFU) mode: unplug USB, set the mode switch to **Cable**, hold **Esc** (or the reset button under the space bar) and plug USB back in.
-2. Flash `dist\*.bin` with [QMK Toolbox](https://github.com/qmk/qmk_toolbox/releases), or `dfu-util -a 0 -d 0483:df11 -s 0x08000000:leave -D <file>.bin` from QMK MSYS.
-3. Unplug and replug. The portal is the default effect on a fresh EEPROM. To force it on a keyboard with saved settings, do a factory reset (hold `Fn` + `J` + `Z` for 4 seconds) or cycle to it with the RGB mode key.
+Flashing writes the new lighting onto the keyboard. It's safe and repeatable: you can always flash again or go back to stock.
 
-To go back to stock, flash Keychron's official firmware for the Q6 Max from their firmware download page.
+**Which file?** `dist\` has two builds:
+
+| Build | Use it when |
+| --- | --- |
+| `-Profile stock` (`..._nether_stock.bin`) | You have the stock opaque keycaps. It's brighter so the glow shows around the caps. |
+| default (`..._nether.bin`) | You have the translucent Nether keycaps. |
+
+**Steps (Windows)**
+
+1. Open PowerShell in this folder.
+2. Run one of these:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\flash.ps1 -Profile stock   # stock keycaps
+   powershell -ExecutionPolicy Bypass -File scripts\flash.ps1                  # Nether keycaps
+   ```
+
+   Add `-MsysDir D:\QMK_MSYS` if you installed QMK MSYS somewhere other than `C:\QMK_MSYS`.
+3. The script now waits for the keyboard. While it waits, put the keyboard in flashing mode:
+   1. Unplug the USB cable from the keyboard.
+   2. Slide the small mode switch on the back to **Cable** (not Bluetooth or 2.4G).
+   3. Hold down the **Esc** key and plug the USB cable back in. Keep holding Esc for 2 to 3 seconds, then let go.
+   4. The indicator light turns red and the keys stop typing. That means it worked: it's waiting for the new firmware.
+4. The script notices the keyboard, writes the firmware and prints "Done". The keyboard restarts by itself a few seconds later and works normally again.
+
+If it says the keyboard never showed up, unplug it and repeat step 3, making sure Esc is held down **before** the cable goes in.
+
+**Without the script:** open [QMK Toolbox](https://github.com/qmk/qmk_toolbox/releases), put the keyboard in flashing mode as above, click **Open** and pick the `.bin` from `dist\`, then click **Flash**.
+
+**If the portal doesn't show up afterwards:** the keyboard may still be on a saved lighting mode. Press the RGB mode shortcut (`Fn` + `Q`) until the portal appears (it's the last effect), or factory reset by holding `Fn` + `J` + `Z` for 4 seconds. A factory reset also clears remaps and Bluetooth pairings.
+
+**To go back to stock:** flash Keychron's official firmware for the Q6 Max from their firmware download page the same way.
 
 ## Tests
 
