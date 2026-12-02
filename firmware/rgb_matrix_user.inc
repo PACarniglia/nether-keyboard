@@ -1,4 +1,6 @@
-RGB_MATRIX_EFFECT(NETHER_PORTAL)
+RGB_MATRIX_EFFECT(NETHER_WAVE)
+RGB_MATRIX_EFFECT(NETHER_RING)
+RGB_MATRIX_EFFECT(NETHER_HEAT)
 
 #ifdef RGB_MATRIX_CUSTOM_EFFECT_IMPLS
 
@@ -6,11 +8,11 @@ RGB_MATRIX_EFFECT(NETHER_PORTAL)
 
 static uint32_t nether_last_ms;
 
-bool NETHER_PORTAL(effect_params_t *params) {
+static bool nether_run(effect_params_t *params, np_style_t style) {
     RGB_MATRIX_USE_LIMITS(led_min, led_max);
 
     if (params->init) {
-        np_reset();
+        np_set_style(style);
         nether_last_ms = timer_read32();
     }
 
@@ -34,6 +36,18 @@ bool NETHER_PORTAL(effect_params_t *params) {
         }
     }
     return rgb_matrix_check_finished_leds(led_max);
+}
+
+bool NETHER_WAVE(effect_params_t *params) {
+    return nether_run(params, NP_STYLE_WAVE);
+}
+
+bool NETHER_RING(effect_params_t *params) {
+    return nether_run(params, NP_STYLE_RING);
+}
+
+bool NETHER_HEAT(effect_params_t *params) {
+    return nether_run(params, NP_STYLE_HEAT);
 }
 
 #endif

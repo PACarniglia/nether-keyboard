@@ -20,22 +20,41 @@
 #ifndef NP_SAT_IDLE
 #    define NP_SAT_IDLE 235.0f
 #endif
+#ifndef NP_RIPPLE_VALUE
+#    define NP_RIPPLE_VALUE 0.6f
+#endif
+#define NP_RIPPLE_DESAT 0.1f
+#define NP_RIPPLE_HUE 14.0f
+
+// Wave style: damped wave equation that reflects off the portal edges.
 #define NP_WAVE_SPEED 3.0f   // keys per second
 #define NP_WAVE_DAMP 1.5f    // per second
 #define NP_EDGE_DAMP 1.5f    // extra damping on boundary cells; sets how much a bounce is dimmed
 #define NP_HEIGHT_DECAY 4.3f // per second, drains the leftover average displacement
 #define NP_STEP_DT (1.0f / 120.0f)
 #define NP_MAX_STEPS 8
-#define NP_BUMP_SIGMA 0.2f  // keys
+#define NP_BUMP_SIGMA 0.2f // keys
 #define NP_PRESS_IMPULSE 1.85f
 #define NP_HEIGHT_LIMIT 2.0f
 #define NP_RIPPLE_GAIN 4.9f
-#ifndef NP_RIPPLE_VALUE
-#    define NP_RIPPLE_VALUE 0.6f
-#endif
-#define NP_RIPPLE_DESAT 0.1f
-#define NP_RIPPLE_HUE 14.0f
 #define NP_FLASH_TAU 0.22f
+
+// Ring style: one clean ring per portal, no overlap.
+#define NP_RING_SPEED 14.0f      // keys per second
+#define NP_RING_FRONT_WIDTH 0.5f // keys, Gaussian width ahead of the ring
+#define NP_RING_TAIL_WIDTH 1.2f  // keys, Gaussian width trailing behind the ring
+#define NP_RING_FADE_LEN 14.0f   // keys of travel for the ring to fade to 1/e
+#define NP_RING_CUTOFF 3.0f      // tail widths past the farthest key before the ring is finished
+
+// Heat style: keys warm up as they are pressed and cool down slowly.
+#define NP_HEAT_PRESS 0.12f   // heat added by one press
+#define NP_HEAT_SPREAD 0.4f   // share of a press that bleeds into neighbouring keys
+#define NP_HEAT_RADIUS 1.3f   // keys
+#define NP_HEAT_TAU 10.0f     // seconds for heat to fade to 1/e
+#define NP_HEAT_HUE_SPAN 95.0f // hue travel from violet through magenta and red to orange
+#define NP_HEAT_VALUE 0.6f
+#define NP_HEAT_DESAT 0.25f
+
 // Common multiple of the pulse and hue periods, keeps float phases precise on long uptimes.
 #define NP_CLOCK_WRAP 44.0f
 
@@ -43,7 +62,7 @@
 #define NP_X_PER_KEY 10.42f
 #define NP_Y_PER_KEY 12.19f
 
-// The ripple lives on a fine grid covering the union of the portal keys' footprints.
+// The wave lives on a fine grid covering the union of the portal keys' footprints.
 // Gaps (dark keys) are walls, so waves reflect off the edge of the glowing area and
 // the main and numpad portals are separate ponds.
 #define NP_GRID_DX 0.25f
@@ -71,7 +90,17 @@ static const np_cell_def_t cells[NP_CELLS] = {
     {59, 203, 27}, {60, 214, 27}, {76, 203, 40}, {77, 214, 40}, {92, 203, 52}, {93, 214, 52},
 };
 
+// Cells [0, NP_MAIN_CELLS) are the main portal, the rest are the numpad portal.
+#define NP_MAIN_CELLS 26
+#define NP_PONDS 2
+
 enum { NB_L = 1, NB_R = 2, NB_U = 4, NB_D = 8 };
+
+typedef struct {
+    int8_t origin; // cell the ring started from, -1 when idle
+    float radius;  // current ring radius in keys
+    float reach;   // distance from the origin to the farthest key of the pond
+} np_ring_t;
 
 static int8_t led_to_cell[128];
 static float phase_pulse[NP_CELLS];
@@ -85,8 +114,12 @@ static uint16_t key_cell[NP_KEY_CELLS_MAX];
 static float height[NP_GRID_N];
 static float velocity[NP_GRID_N];
 static float flash[NP_CELLS];
-static float clock_s;
 static float accumulator;
+static np_ring_t rings[NP_PONDS];
+static float heat[NP_CELLS];
+
+static np_style_t style = NP_STYLE_RING;
+static float clock_s;
 static bool geometry_ready;
 
 static uint32_t lcg_state;
@@ -102,6 +135,15 @@ static float key_u(int k) {
 
 static float key_v(int k) {
     return cells[k].y / NP_Y_PER_KEY;
+}
+
+static float key_dist(int a, int b) {
+    float du = key_u(a) - key_u(b), dv = key_v(a) - key_v(b);
+    return sqrtf(du * du + dv * dv);
+}
+
+static int pond_of(int cell) {
+    return cell < NP_MAIN_CELLS ? 0 : 1;
 }
 
 static float cell_u(int ix) {
@@ -165,8 +207,15 @@ void np_reset(void) {
     memset(height, 0, sizeof(height));
     memset(velocity, 0, sizeof(velocity));
     memset(flash, 0, sizeof(flash));
+    memset(heat, 0, sizeof(heat));
+    for (int p = 0; p < NP_PONDS; p++) rings[p].origin = -1;
     clock_s     = 0;
     accumulator = 0;
+}
+
+void np_set_style(np_style_t s) {
+    style = s;
+    np_reset();
 }
 
 static void wave_step(void) {
@@ -199,22 +248,31 @@ void np_advance(float dt) {
     if (!geometry_ready) np_reset();
     clock_s += dt;
     if (clock_s >= NP_CLOCK_WRAP) clock_s -= NP_CLOCK_WRAP;
-    accumulator += dt;
-    int steps = 0;
-    while (accumulator >= NP_STEP_DT) {
-        accumulator -= NP_STEP_DT;
-        if (steps < NP_MAX_STEPS) {
-            wave_step();
-            steps++;
+
+    if (style == NP_STYLE_WAVE) {
+        accumulator += dt;
+        int steps = 0;
+        while (accumulator >= NP_STEP_DT) {
+            accumulator -= NP_STEP_DT;
+            if (steps < NP_MAX_STEPS) {
+                wave_step();
+                steps++;
+            }
         }
+    } else if (style == NP_STYLE_RING) {
+        for (int p = 0; p < NP_PONDS; p++) {
+            np_ring_t *ring = &rings[p];
+            if (ring->origin < 0) continue;
+            ring->radius += NP_RING_SPEED * dt;
+            if (ring->radius - ring->reach > NP_RING_CUTOFF * NP_RING_TAIL_WIDTH) ring->origin = -1;
+        }
+    } else {
+        float cool = expf(-dt / NP_HEAT_TAU);
+        for (int k = 0; k < NP_CELLS; k++) heat[k] *= cool;
     }
 }
 
-void np_press_led(uint8_t led) {
-    if (!geometry_ready) np_reset();
-    if (led >= sizeof(led_to_cell) || led_to_cell[led] < 0) return;
-    int k = led_to_cell[led];
-
+static void press_wave(int k) {
     // Drop a smooth bump at the key; it spreads out as a ring.
     float inv = 1.0f / (2.0f * NP_BUMP_SIGMA * NP_BUMP_SIGMA);
     float uc = key_u(k), vc = key_v(k);
@@ -232,17 +290,76 @@ void np_press_led(uint8_t led) {
     flash[k] = 1.0f;
 }
 
+static void press_ring(int k) {
+    np_ring_t *ring = &rings[pond_of(k)];
+    // A new ring only starts once the previous one in this portal has fully finished.
+    if (ring->origin >= 0) return;
+
+    int first   = pond_of(k) == 0 ? 0 : NP_MAIN_CELLS;
+    int last    = pond_of(k) == 0 ? NP_MAIN_CELLS : NP_CELLS;
+    float reach = 0;
+    for (int i = first; i < last; i++) {
+        float d = key_dist(k, i);
+        if (d > reach) reach = d;
+    }
+    ring->origin = (int8_t)k;
+    ring->radius = 0;
+    ring->reach  = reach;
+}
+
+static void press_heat(int k) {
+    for (int i = 0; i < NP_CELLS; i++) {
+        float gain = 0;
+        if (i == k) {
+            gain = 1.0f;
+        } else {
+            float d = key_dist(k, i);
+            if (d < NP_HEAT_RADIUS) gain = NP_HEAT_SPREAD * (1.0f - d / NP_HEAT_RADIUS);
+        }
+        if (gain <= 0) continue;
+        heat[i] += NP_HEAT_PRESS * gain;
+        if (heat[i] > 1.0f) heat[i] = 1.0f;
+    }
+}
+
+void np_press_led(uint8_t led) {
+    if (!geometry_ready) np_reset();
+    if (led >= sizeof(led_to_cell) || led_to_cell[led] < 0) return;
+    int k = led_to_cell[led];
+    if (style == NP_STYLE_WAVE) {
+        press_wave(k);
+    } else if (style == NP_STYLE_RING) {
+        press_ring(k);
+    } else {
+        press_heat(k);
+    }
+}
+
 int np_cell_for_led(uint8_t led) {
     if (!geometry_ready) build_geometry();
     return led < sizeof(led_to_cell) ? led_to_cell[led] : -1;
 }
 
-float np_cell_ripple(int cell) {
+static float wave_ripple(int cell) {
     uint16_t a = key_start[cell], b = key_start[cell + 1];
     if (b == a) return 0;
     float sum = 0;
     for (uint16_t n = a; n < b; n++) sum += fabsf(height[key_cell[n]]);
     return sum / (float)(b - a);
+}
+
+static float ring_ripple(int cell) {
+    const np_ring_t *ring = &rings[pond_of(cell)];
+    if (ring->origin < 0) return 0;
+    float x     = key_dist(ring->origin, cell) - ring->radius; // negative behind the front
+    float width = x < 0 ? NP_RING_TAIL_WIDTH : NP_RING_FRONT_WIDTH;
+    return expf(-x * x / (2.0f * width * width)) * expf(-ring->radius / NP_RING_FADE_LEN);
+}
+
+float np_cell_ripple(int cell) {
+    if (style == NP_STYLE_WAVE) return wave_ripple(cell);
+    if (style == NP_STYLE_RING) return ring_ripple(cell);
+    return heat[cell];
 }
 
 static float clamp01(float x) {
@@ -256,13 +373,23 @@ bool np_get_hsv(uint8_t led, uint8_t master_v, np_hsv_t *out) {
     float pulse = 0.5f + 0.5f * sinf(NP_TWO_PI * (clock_s / NP_PULSE_PERIOD + phase_pulse[c]));
     float v     = NP_V_MIN + (NP_V_MAX - NP_V_MIN) * pulse;
     float hue   = NP_HUE_BASE + NP_HUE_DRIFT * sinf(NP_TWO_PI * (clock_s / NP_HUE_PERIOD + phase_hue[c]));
+    float s     = NP_SAT_IDLE;
 
-    float b = clamp01(np_cell_ripple(c) * NP_RIPPLE_GAIN + flash[c]);
-    v       = clamp01(v + b * NP_RIPPLE_VALUE);
-    float s = NP_SAT_IDLE * (1.0f - NP_RIPPLE_DESAT * b);
-    hue += NP_RIPPLE_HUE * b;
+    if (style == NP_STYLE_HEAT) {
+        float t = clamp01(heat[c]);
+        v       = clamp01(v + t * NP_HEAT_VALUE);
+        s *= 1.0f - NP_HEAT_DESAT * t;
+        hue += NP_HEAT_HUE_SPAN * t;
+    } else {
+        float b = np_cell_ripple(c);
+        if (style == NP_STYLE_WAVE) b = b * NP_RIPPLE_GAIN + flash[c];
+        b = clamp01(b);
+        v = clamp01(v + b * NP_RIPPLE_VALUE);
+        s *= 1.0f - NP_RIPPLE_DESAT * b;
+        hue += NP_RIPPLE_HUE * b;
+    }
 
-    out->h = (uint8_t)(hue + 0.5f);
+    out->h = (uint8_t)((int)(hue + 0.5f) & 255);
     out->s = (uint8_t)(s + 0.5f);
     out->v = (uint8_t)(v * master_v + 0.5f);
     return true;

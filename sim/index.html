@@ -21,6 +21,7 @@
 <body>
 <h2>Nether portal preview</h2>
 <p>Type A-Z or numpad <code>8 9 5 6 2 3</code>, or click a key. Other keys stay dark and do nothing. Brightness and speed model the keyboard's own controls.</p>
+<p><label>Style <select id="style"><option value="wave">Wave (bouncing ripples)</option><option value="ring">Ring (one at a time)</option><option value="heat">Heat (warms with use)</option></select></label></p>
 <div id="board"></div>
 <div id="controls"></div>
 <p><button id="auto">Auto-type</button> <button id="dump">Show tuned values</button></p>
@@ -46,7 +47,7 @@ for (const k of KEYS) {
   els.set(k.led, { el, key: k });
 }
 
-const np = new NetherPortal(PARAMS);
+const np = new NetherPortal(PARAMS, "ring");
 const settings = { brightness: 255, speed: 127 };
 for (const [led, e] of els) if (np.ledToCell.has(led)) {
   e.el.classList.add("lit");
@@ -70,27 +71,55 @@ function slider(name, get, set, min, max, step, onInput) {
   input.addEventListener("input", () => { set(+input.value); out.textContent = input.value; onInput && onInput(); });
   controls.appendChild(wrap);
 }
-slider("Brightness (0-255)", () => settings.brightness, (v) => (settings.brightness = v), 0, 255, 1);
-slider("Speed (0-255)", () => settings.speed, (v) => (settings.speed = v), 16, 255, 1);
-const tune = [
-  ["waveSpeed", "Ripple speed (keys/s)", 1, 10, 0.1],
-  ["waveDamp", "Wave damping", 0, 6, 0.1],
-  ["edgeDamp", "Edge absorption", 0, 30, 0.5],
-  ["heightDecay", "Height decay", 0, 5, 0.1],
-  ["bumpSigma", "Drop size", 0.15, 0.8, 0.05],
-  ["rippleGain", "Ripple gain", 0.5, 8, 0.1],
-  ["rippleValue", "Ripple brightness", 0, 1, 0.05],
-  ["rippleDesat", "Ripple whiteness", 0, 1, 0.05],
-  ["pressImpulse", "Press strength", 0.2, 2, 0.05],
-  ["pulsePeriod", "Pulse period (s)", 1, 10, 0.5],
-  ["vMin", "Idle min brightness", 0, 1, 0.05],
-  ["vMax", "Idle max brightness", 0, 1, 0.05],
-  ["hueBase", "Base hue", 170, 230, 1],
-  ["hueDrift", "Hue drift", 0, 30, 1],
-];
-for (const [key, name, min, max, step] of tune) {
-  slider(name, () => PARAMS[key], (v) => (PARAMS[key] = v), min, max, step);
+const tune = {
+  common: [
+    ["pulsePeriod", "Pulse period (s)", 1, 10, 0.5],
+    ["vMin", "Idle min brightness", 0, 1, 0.05],
+    ["vMax", "Idle max brightness", 0, 1, 0.05],
+    ["hueBase", "Base hue", 170, 230, 1],
+    ["hueDrift", "Hue drift", 0, 30, 1],
+  ],
+  wave: [
+    ["waveSpeed", "Ripple speed (keys/s)", 1, 10, 0.1],
+    ["waveDamp", "Wave damping", 0, 6, 0.1],
+    ["edgeDamp", "Edge absorption", 0, 30, 0.5],
+    ["heightDecay", "Height decay", 0, 5, 0.1],
+    ["bumpSigma", "Drop size", 0.15, 0.8, 0.05],
+    ["rippleGain", "Ripple gain", 0.5, 8, 0.1],
+    ["rippleValue", "Ripple brightness", 0, 1, 0.05],
+    ["rippleDesat", "Ripple whiteness", 0, 1, 0.05],
+    ["pressImpulse", "Press strength", 0.2, 2, 0.05],
+  ],
+  ring: [
+    ["ringSpeed", "Ripple speed (keys/s)", 4, 30, 0.5],
+    ["ringFrontWidth", "Ring front width", 0.2, 1.5, 0.05],
+    ["ringTailWidth", "Ring tail width", 0.2, 3, 0.05],
+    ["ringFadeLen", "Fade length (keys)", 3, 40, 1],
+    ["rippleValue", "Ripple brightness", 0, 1, 0.05],
+    ["rippleDesat", "Ripple whiteness", 0, 1, 0.05],
+  ],
+  heat: [
+    ["heatPress", "Heat per press", 0.02, 0.5, 0.01],
+    ["heatSpread", "Heat spread to neighbours", 0, 1, 0.05],
+    ["heatRadius", "Spread radius (keys)", 0.5, 3, 0.1],
+    ["heatTau", "Cool-down time (s)", 1, 40, 1],
+    ["heatHueSpan", "Hue travel when hot", 0, 140, 1],
+    ["heatValue", "Hot brightness", 0, 1, 0.05],
+    ["heatDesat", "Hot whiteness", 0, 1, 0.05],
+  ],
+};
+function buildControls() {
+  controls.innerHTML = "";
+  slider("Brightness (0-255)", () => settings.brightness, (v) => (settings.brightness = v), 0, 255, 1);
+  slider("Speed (0-255)", () => settings.speed, (v) => (settings.speed = v), 16, 255, 1);
+  for (const [key, name, min, max, step] of [...tune[np.style], ...tune.common]) {
+    slider(name, () => PARAMS[key], (v) => (PARAMS[key] = v), min, max, step);
+  }
 }
+const styleSelect = document.getElementById("style");
+styleSelect.value = np.style;
+styleSelect.addEventListener("change", () => { np.setStyle(styleSelect.value); buildControls(); });
+buildControls();
 
 document.getElementById("dump").addEventListener("click", () => {
   const pre = document.getElementById("values");

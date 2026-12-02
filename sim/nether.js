@@ -1,5 +1,7 @@
 // JavaScript port of core/nether_portal.c. Keep both in sync; test/parity.js checks they agree.
 
+export const STYLES = ["wave", "ring", "heat"];
+
 export const PARAMS = {
   pulsePeriod: 4.0,
   vMin: 0.2,
@@ -8,6 +10,10 @@ export const PARAMS = {
   hueDrift: 3,
   huePeriod: 11,
   satIdle: 235,
+  rippleValue: 0.6,
+  rippleDesat: 0.1,
+  rippleHue: 14,
+  // wave
   waveSpeed: 3,
   waveDamp: 1.5,
   edgeDamp: 1.5,
@@ -18,10 +24,21 @@ export const PARAMS = {
   pressImpulse: 1.85,
   heightLimit: 2.0,
   rippleGain: 4.9,
-  rippleValue: 0.6,
-  rippleDesat: 0.1,
-  rippleHue: 14,
   flashTau: 0.22,
+  // ring
+  ringSpeed: 14,
+  ringFrontWidth: 0.5,
+  ringTailWidth: 1.2,
+  ringFadeLen: 14,
+  ringCutoff: 3,
+  // heat
+  heatPress: 0.12,
+  heatSpread: 0.4,
+  heatRadius: 1.3,
+  heatTau: 10,
+  heatHueSpan: 95,
+  heatValue: 0.6,
+  heatDesat: 0.25,
   clockWrap: 44,
   xPerKey: 10.42,
   yPerKey: 12.19,
@@ -39,18 +56,29 @@ export const CELLS = [
   [59, 203, 27], [60, 214, 27], [76, 203, 40], [77, 214, 40], [92, 203, 52], [93, 214, 52],
 ].map(([led, x, y]) => ({ led, x, y }));
 
+// Cells [0, MAIN_CELLS) are the main portal, the rest are the numpad portal.
+const MAIN_CELLS = 26;
+const pondOf = (cell) => (cell < MAIN_CELLS ? 0 : 1);
+
 const NB_L = 1, NB_R = 2, NB_U = 4, NB_D = 8;
 
 export class NetherPortal {
-  constructor(params = PARAMS) {
+  constructor(params = PARAMS, style = "ring") {
     this.p = params;
+    this.style = style;
     this.ledToCell = new Map();
     this.buildGeometry();
     this.reset();
   }
 
+  setStyle(style) {
+    this.style = style;
+    this.reset();
+  }
+
   keyU(k) { return CELLS[k].x / this.p.xPerKey; }
   keyV(k) { return CELLS[k].y / this.p.yPerKey; }
+  keyDist(a, b) { return Math.hypot(this.keyU(a) - this.keyU(b), this.keyV(a) - this.keyV(b)); }
   cellU(ix) { return GRID.u0 + (ix + 0.5) * GRID.dx; }
   cellV(iy) { return GRID.v0 + (iy + 0.5) * GRID.dx; }
   inKey(k, ix, iy) {
@@ -108,6 +136,8 @@ export class NetherPortal {
     this.height = new Float64Array(n);
     this.velocity = new Float64Array(n);
     this.flash = new Float64Array(CELLS.length);
+    this.heat = new Float64Array(CELLS.length);
+    this.rings = [0, 1].map(() => ({ origin: -1, radius: 0, reach: 0 }));
     this.clock = 0;
     this.acc = 0;
   }
@@ -143,20 +173,37 @@ export class NetherPortal {
     const p = this.p;
     this.clock += dt;
     if (this.clock >= p.clockWrap) this.clock -= p.clockWrap;
-    this.acc += dt;
-    let steps = 0;
-    while (this.acc >= p.stepDt) {
-      this.acc -= p.stepDt;
-      if (steps < p.maxSteps) {
-        this.waveStep();
-        steps++;
+    if (this.style === "wave") {
+      this.acc += dt;
+      let steps = 0;
+      while (this.acc >= p.stepDt) {
+        this.acc -= p.stepDt;
+        if (steps < p.maxSteps) {
+          this.waveStep();
+          steps++;
+        }
       }
+    } else if (this.style === "ring") {
+      for (const ring of this.rings) {
+        if (ring.origin < 0) continue;
+        ring.radius += p.ringSpeed * dt;
+        if (ring.radius - ring.reach > p.ringCutoff * p.ringTailWidth) ring.origin = -1;
+      }
+    } else {
+      const cool = Math.exp(-dt / p.heatTau);
+      for (let k = 0; k < this.heat.length; k++) this.heat[k] *= cool;
     }
   }
 
   pressLed(led) {
     const k = this.ledToCell.get(led);
     if (k === undefined) return;
+    if (this.style === "wave") this.pressWave(k);
+    else if (this.style === "ring") this.pressRing(k);
+    else this.pressHeat(k);
+  }
+
+  pressWave(k) {
     const p = this.p;
     const inv = 1 / (2 * p.bumpSigma * p.bumpSigma);
     const uc = this.keyU(k), vc = this.keyV(k);
@@ -173,12 +220,55 @@ export class NetherPortal {
     this.flash[k] = 1;
   }
 
-  ripple(k) {
+  // A new ring only starts once the previous one in this portal has fully finished.
+  pressRing(k) {
+    const ring = this.rings[pondOf(k)];
+    if (ring.origin >= 0) return;
+    const first = pondOf(k) === 0 ? 0 : MAIN_CELLS;
+    const last = pondOf(k) === 0 ? MAIN_CELLS : CELLS.length;
+    let reach = 0;
+    for (let i = first; i < last; i++) reach = Math.max(reach, this.keyDist(k, i));
+    ring.origin = k;
+    ring.radius = 0;
+    ring.reach = reach;
+  }
+
+  pressHeat(k) {
+    const p = this.p;
+    for (let i = 0; i < CELLS.length; i++) {
+      let gain = 0;
+      if (i === k) gain = 1;
+      else {
+        const d = this.keyDist(k, i);
+        if (d < p.heatRadius) gain = p.heatSpread * (1 - d / p.heatRadius);
+      }
+      if (gain <= 0) continue;
+      this.heat[i] = Math.min(1, this.heat[i] + p.heatPress * gain);
+    }
+  }
+
+  waveRipple(k) {
     const list = this.keyCells[k];
     if (!list.length) return 0;
     let sum = 0;
     for (const i of list) sum += Math.abs(this.height[i]);
     return sum / list.length;
+  }
+
+  ringRipple(k) {
+    const ring = this.rings[pondOf(k)];
+    if (ring.origin < 0) return 0;
+    const p = this.p;
+    const x = this.keyDist(ring.origin, k) - ring.radius; // negative behind the front
+    const width = x < 0 ? p.ringTailWidth : p.ringFrontWidth;
+    return Math.exp((-x * x) / (2 * width * width)) * Math.exp(-ring.radius / p.ringFadeLen);
+  }
+
+  // Raw effect strength at a key: wave height, ring intensity or heat.
+  ripple(k) {
+    if (this.style === "wave") return this.waveRipple(k);
+    if (this.style === "ring") return this.ringRipple(k);
+    return this.heat[k];
   }
 
   // Returns {h, s, v} (0-255 each) or null for keys that stay dark.
@@ -187,13 +277,24 @@ export class NetherPortal {
     if (c === undefined) return null;
     const p = this.p;
     const tau = Math.PI * 2;
+    const clamp01 = (x) => Math.min(1, Math.max(0, x));
     const pulse = 0.5 + 0.5 * Math.sin(tau * (this.clock / p.pulsePeriod + this.phasePulse[c]));
     let v = p.vMin + (p.vMax - p.vMin) * pulse;
     let hue = p.hueBase + p.hueDrift * Math.sin(tau * (this.clock / p.huePeriod + this.phaseHue[c]));
-    const b = Math.min(1, Math.max(0, this.ripple(c) * p.rippleGain + this.flash[c]));
-    v = Math.min(1, Math.max(0, v + b * p.rippleValue));
-    const s = p.satIdle * (1 - p.rippleDesat * b);
-    hue += p.rippleHue * b;
+    let s = p.satIdle;
+    if (this.style === "heat") {
+      const t = clamp01(this.heat[c]);
+      v = clamp01(v + t * p.heatValue);
+      s *= 1 - p.heatDesat * t;
+      hue += p.heatHueSpan * t;
+    } else {
+      let b = this.ripple(c);
+      if (this.style === "wave") b = b * p.rippleGain + this.flash[c];
+      b = clamp01(b);
+      v = clamp01(v + b * p.rippleValue);
+      s *= 1 - p.rippleDesat * b;
+      hue += p.rippleHue * b;
+    }
     return { h: Math.floor(hue + 0.5) & 255, s: Math.floor(s + 0.5), v: Math.floor(v * masterV + 0.5) };
   }
 }
