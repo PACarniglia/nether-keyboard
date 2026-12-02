@@ -11,34 +11,36 @@ export const PARAMS = {
   huePeriod: 11,
   satIdle: 235,
   rippleValue: 0.6,
-  rippleDesat: 0.1,
+  rippleDesat: 0.3,
   rippleHue: 14,
   // wave
   waveSpeed: 3,
   waveDamp: 1.5,
   edgeDamp: 1.5,
-  heightDecay: 4.3,
+  heightDecay: 2.5,
   stepDt: 1 / 120,
   maxSteps: 8,
   bumpSigma: 0.2,
   pressImpulse: 1.85,
   heightLimit: 2.0,
-  rippleGain: 4.9,
+  rippleGain: 8,
   flashTau: 0.22,
   // ring
-  ringSpeed: 14,
-  ringFrontWidth: 0.5,
+  ringSpeed: 8,
+  ringFrontWidth: 0.95,
   ringTailWidth: 1.2,
   ringFadeLen: 14,
   ringCutoff: 3,
+  ringCooldown: 0.65,
+  ringsPerPond: 3,
   // heat
   heatPress: 0.12,
-  heatSpread: 0.4,
+  heatSpread: 0.65,
   heatRadius: 1.3,
   heatTau: 10,
   heatHueSpan: 95,
-  heatValue: 0.6,
-  heatDesat: 0.25,
+  heatValue: 0.7,
+  heatDesat: 0.6,
   clockWrap: 44,
   xPerKey: 10.42,
   yPerKey: 12.19,
@@ -137,7 +139,8 @@ export class NetherPortal {
     this.velocity = new Float64Array(n);
     this.flash = new Float64Array(CELLS.length);
     this.heat = new Float64Array(CELLS.length);
-    this.rings = [0, 1].map(() => ({ origin: -1, radius: 0, reach: 0 }));
+    this.rings = [0, 1].map(() => Array.from({ length: this.p.ringsPerPond }, () => ({ origin: -1, radius: 0, reach: 0 })));
+    this.ringCooldown = [0, 0];
     this.clock = 0;
     this.acc = 0;
   }
@@ -184,10 +187,13 @@ export class NetherPortal {
         }
       }
     } else if (this.style === "ring") {
-      for (const ring of this.rings) {
-        if (ring.origin < 0) continue;
-        ring.radius += p.ringSpeed * dt;
-        if (ring.radius - ring.reach > p.ringCutoff * p.ringTailWidth) ring.origin = -1;
+      for (let pond = 0; pond < this.rings.length; pond++) {
+        if (this.ringCooldown[pond] > 0) this.ringCooldown[pond] -= dt;
+        for (const ring of this.rings[pond]) {
+          if (ring.origin < 0) continue;
+          ring.radius += p.ringSpeed * dt;
+          if (ring.radius - ring.reach > p.ringCutoff * p.ringTailWidth) ring.origin = -1;
+        }
       }
     } else {
       const cool = Math.exp(-dt / p.heatTau);
@@ -220,17 +226,25 @@ export class NetherPortal {
     this.flash[k] = 1;
   }
 
-  // A new ring only starts once the previous one in this portal has fully finished.
   pressRing(k) {
-    const ring = this.rings[pondOf(k)];
-    if (ring.origin >= 0) return;
-    const first = pondOf(k) === 0 ? 0 : MAIN_CELLS;
-    const last = pondOf(k) === 0 ? MAIN_CELLS : CELLS.length;
+    const pond = pondOf(k);
+    // Presses inside the cooldown are ignored; that spaces out the rings.
+    if (this.ringCooldown[pond] > 0) return;
+    // Use a free slot, or replace the oldest ring if all are still fading.
+    const slots = this.rings[pond];
+    let ring = slots[0];
+    for (const r of slots) {
+      if (r.origin < 0) { ring = r; break; }
+      if (r.radius > ring.radius) ring = r;
+    }
+    const first = pond === 0 ? 0 : MAIN_CELLS;
+    const last = pond === 0 ? MAIN_CELLS : CELLS.length;
     let reach = 0;
     for (let i = first; i < last; i++) reach = Math.max(reach, this.keyDist(k, i));
     ring.origin = k;
     ring.radius = 0;
     ring.reach = reach;
+    this.ringCooldown[pond] = this.p.ringCooldown;
   }
 
   pressHeat(k) {
@@ -256,12 +270,15 @@ export class NetherPortal {
   }
 
   ringRipple(k) {
-    const ring = this.rings[pondOf(k)];
-    if (ring.origin < 0) return 0;
     const p = this.p;
-    const x = this.keyDist(ring.origin, k) - ring.radius; // negative behind the front
-    const width = x < 0 ? p.ringTailWidth : p.ringFrontWidth;
-    return Math.exp((-x * x) / (2 * width * width)) * Math.exp(-ring.radius / p.ringFadeLen);
+    let best = 0;
+    for (const ring of this.rings[pondOf(k)]) {
+      if (ring.origin < 0) continue;
+      const x = this.keyDist(ring.origin, k) - ring.radius; // negative behind the front
+      const width = x < 0 ? p.ringTailWidth : p.ringFrontWidth;
+      best = Math.max(best, Math.exp((-x * x) / (2 * width * width)) * Math.exp(-ring.radius / p.ringFadeLen));
+    }
+    return best;
   }
 
   // Raw effect strength at a key: wave height, ring intensity or heat.

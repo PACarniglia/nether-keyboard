@@ -21,7 +21,7 @@
 <body>
 <h2>Nether portal preview</h2>
 <p>Type A-Z or numpad <code>8 9 5 6 2 3</code>, or click a key. Other keys stay dark and do nothing. Brightness and speed model the keyboard's own controls.</p>
-<p><label>Style <select id="style"><option value="wave">Wave (bouncing ripples)</option><option value="ring">Ring (one at a time)</option><option value="heat">Heat (warms with use)</option></select></label></p>
+<p><label>Style <select id="style"><option value="wave">Wave (bouncing ripples)</option><option value="ring">Ring (with cooldown)</option><option value="heat">Heat (warms with use)</option></select></label></p>
 <div id="board"></div>
 <div id="controls"></div>
 <p><button id="auto">Auto-type</button> <button id="dump">Show tuned values</button></p>
@@ -92,6 +92,7 @@ const tune = {
   ],
   ring: [
     ["ringSpeed", "Ripple speed (keys/s)", 4, 30, 0.5],
+    ["ringCooldown", "Cooldown between rings (s)", 0.1, 2, 0.05],
     ["ringFrontWidth", "Ring front width", 0.2, 1.5, 0.05],
     ["ringTailWidth", "Ring tail width", 0.2, 3, 0.05],
     ["ringFadeLen", "Fade length (keys)", 3, 40, 1],

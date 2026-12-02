@@ -23,37 +23,39 @@
 #ifndef NP_RIPPLE_VALUE
 #    define NP_RIPPLE_VALUE 0.6f
 #endif
-#define NP_RIPPLE_DESAT 0.1f
+#define NP_RIPPLE_DESAT 0.3f
 #define NP_RIPPLE_HUE 14.0f
 
 // Wave style: damped wave equation that reflects off the portal edges.
 #define NP_WAVE_SPEED 3.0f   // keys per second
 #define NP_WAVE_DAMP 1.5f    // per second
 #define NP_EDGE_DAMP 1.5f    // extra damping on boundary cells; sets how much a bounce is dimmed
-#define NP_HEIGHT_DECAY 4.3f // per second, drains the leftover average displacement
+#define NP_HEIGHT_DECAY 2.5f // per second, drains the leftover average displacement
 #define NP_STEP_DT (1.0f / 120.0f)
 #define NP_MAX_STEPS 8
 #define NP_BUMP_SIGMA 0.2f // keys
 #define NP_PRESS_IMPULSE 1.85f
 #define NP_HEIGHT_LIMIT 2.0f
-#define NP_RIPPLE_GAIN 4.9f
+#define NP_RIPPLE_GAIN 8.0f
 #define NP_FLASH_TAU 0.22f
 
 // Ring style: one clean ring per portal, no overlap.
-#define NP_RING_SPEED 14.0f      // keys per second
-#define NP_RING_FRONT_WIDTH 0.5f // keys, Gaussian width ahead of the ring
+#define NP_RING_SPEED 8.0f      // keys per second
+#define NP_RING_FRONT_WIDTH 0.95f // keys, Gaussian width ahead of the ring
 #define NP_RING_TAIL_WIDTH 1.2f  // keys, Gaussian width trailing behind the ring
 #define NP_RING_FADE_LEN 14.0f   // keys of travel for the ring to fade to 1/e
 #define NP_RING_CUTOFF 3.0f      // tail widths past the farthest key before the ring is finished
+#define NP_RING_COOLDOWN 0.65f   // seconds after a ring starts before the same portal accepts another
+#define NP_RINGS_PER_POND 3      // a slow ring can still be fading when the next one starts
 
 // Heat style: keys warm up as they are pressed and cool down slowly.
 #define NP_HEAT_PRESS 0.12f   // heat added by one press
-#define NP_HEAT_SPREAD 0.4f   // share of a press that bleeds into neighbouring keys
+#define NP_HEAT_SPREAD 0.65f   // share of a press that bleeds into neighbouring keys
 #define NP_HEAT_RADIUS 1.3f   // keys
 #define NP_HEAT_TAU 10.0f     // seconds for heat to fade to 1/e
 #define NP_HEAT_HUE_SPAN 95.0f // hue travel from violet through magenta and red to orange
-#define NP_HEAT_VALUE 0.6f
-#define NP_HEAT_DESAT 0.25f
+#define NP_HEAT_VALUE 0.7f
+#define NP_HEAT_DESAT 0.6f
 
 // Common multiple of the pulse and hue periods, keeps float phases precise on long uptimes.
 #define NP_CLOCK_WRAP 44.0f
@@ -115,7 +117,8 @@ static float height[NP_GRID_N];
 static float velocity[NP_GRID_N];
 static float flash[NP_CELLS];
 static float accumulator;
-static np_ring_t rings[NP_PONDS];
+static np_ring_t rings[NP_PONDS][NP_RINGS_PER_POND];
+static float ring_cooldown[NP_PONDS];
 static float heat[NP_CELLS];
 
 static np_style_t style = NP_STYLE_RING;
@@ -208,7 +211,10 @@ void np_reset(void) {
     memset(velocity, 0, sizeof(velocity));
     memset(flash, 0, sizeof(flash));
     memset(heat, 0, sizeof(heat));
-    for (int p = 0; p < NP_PONDS; p++) rings[p].origin = -1;
+    for (int p = 0; p < NP_PONDS; p++) {
+        ring_cooldown[p] = 0;
+        for (int j = 0; j < NP_RINGS_PER_POND; j++) rings[p][j].origin = -1;
+    }
     clock_s     = 0;
     accumulator = 0;
 }
@@ -261,10 +267,13 @@ void np_advance(float dt) {
         }
     } else if (style == NP_STYLE_RING) {
         for (int p = 0; p < NP_PONDS; p++) {
-            np_ring_t *ring = &rings[p];
-            if (ring->origin < 0) continue;
-            ring->radius += NP_RING_SPEED * dt;
-            if (ring->radius - ring->reach > NP_RING_CUTOFF * NP_RING_TAIL_WIDTH) ring->origin = -1;
+            if (ring_cooldown[p] > 0) ring_cooldown[p] -= dt;
+            for (int j = 0; j < NP_RINGS_PER_POND; j++) {
+                np_ring_t *ring = &rings[p][j];
+                if (ring->origin < 0) continue;
+                ring->radius += NP_RING_SPEED * dt;
+                if (ring->radius - ring->reach > NP_RING_CUTOFF * NP_RING_TAIL_WIDTH) ring->origin = -1;
+            }
         }
     } else {
         float cool = expf(-dt / NP_HEAT_TAU);
@@ -291,20 +300,31 @@ static void press_wave(int k) {
 }
 
 static void press_ring(int k) {
-    np_ring_t *ring = &rings[pond_of(k)];
-    // A new ring only starts once the previous one in this portal has fully finished.
-    if (ring->origin >= 0) return;
+    int p = pond_of(k);
+    // Presses inside the cooldown are ignored; that spaces out the rings.
+    if (ring_cooldown[p] > 0) return;
 
-    int first   = pond_of(k) == 0 ? 0 : NP_MAIN_CELLS;
-    int last    = pond_of(k) == 0 ? NP_MAIN_CELLS : NP_CELLS;
+    // Use a free slot, or replace the oldest ring if both are still fading.
+    np_ring_t *ring = &rings[p][0];
+    for (int j = 0; j < NP_RINGS_PER_POND; j++) {
+        if (rings[p][j].origin < 0) {
+            ring = &rings[p][j];
+            break;
+        }
+        if (rings[p][j].radius > ring->radius) ring = &rings[p][j];
+    }
+
+    int first   = p == 0 ? 0 : NP_MAIN_CELLS;
+    int last    = p == 0 ? NP_MAIN_CELLS : NP_CELLS;
     float reach = 0;
     for (int i = first; i < last; i++) {
         float d = key_dist(k, i);
         if (d > reach) reach = d;
     }
-    ring->origin = (int8_t)k;
-    ring->radius = 0;
-    ring->reach  = reach;
+    ring->origin     = (int8_t)k;
+    ring->radius     = 0;
+    ring->reach      = reach;
+    ring_cooldown[p] = NP_RING_COOLDOWN;
 }
 
 static void press_heat(int k) {
@@ -349,11 +369,16 @@ static float wave_ripple(int cell) {
 }
 
 static float ring_ripple(int cell) {
-    const np_ring_t *ring = &rings[pond_of(cell)];
-    if (ring->origin < 0) return 0;
-    float x     = key_dist(ring->origin, cell) - ring->radius; // negative behind the front
-    float width = x < 0 ? NP_RING_TAIL_WIDTH : NP_RING_FRONT_WIDTH;
-    return expf(-x * x / (2.0f * width * width)) * expf(-ring->radius / NP_RING_FADE_LEN);
+    float best = 0;
+    for (int j = 0; j < NP_RINGS_PER_POND; j++) {
+        const np_ring_t *ring = &rings[pond_of(cell)][j];
+        if (ring->origin < 0) continue;
+        float x     = key_dist(ring->origin, cell) - ring->radius; // negative behind the front
+        float width = x < 0 ? NP_RING_TAIL_WIDTH : NP_RING_FRONT_WIDTH;
+        float b     = expf(-x * x / (2.0f * width * width)) * expf(-ring->radius / NP_RING_FADE_LEN);
+        if (b > best) best = b;
+    }
+    return best;
 }
 
 float np_cell_ripple(int cell) {

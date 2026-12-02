@@ -9,7 +9,7 @@
 static const uint8_t portal_leds[NP_CELLS] = {42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 63, 64, 65, 66, 67, 68, 69, 70, 71, 79, 80, 81, 82, 83, 84, 85, 59, 60, 76, 77, 92, 93};
 
 // {frame, led}. LED 53 is "]", not a portal key, and must be ignored.
-static const int presses[][2] = {{10, 67}, {60, 42}, {61, 85}, {70, 63}, {90, 76}, {120, 51}, {130, 53}, {150, 67}, {152, 67}, {154, 67}, {156, 67}};
+static const int presses[][2] = {{10, 67}, {60, 42}, {61, 85}, {70, 63}, {90, 76}, {110, 70}, {120, 51}, {130, 53}, {150, 67}, {152, 67}, {154, 67}, {156, 67}};
 
 int main(int argc, char **argv) {
     np_style_t style = NP_STYLE_RING;

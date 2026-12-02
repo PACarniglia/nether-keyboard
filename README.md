@@ -23,7 +23,7 @@ The firmware has three Nether modes. Press `Fn` + `Q` to cycle through the keybo
 | Mode | What a key press does |
 | --- | --- |
 | Nether Wave | Drops a drop in the pond: a ripple spreads across the portal, reflects off its edges and fades in about 2 seconds. Presses can overlap. |
-| Nether Ring | Sends one clean ring outward from the key. It takes under a second to cross the letters. Ripples never overlap: each portal runs one at a time, and presses in that portal are ignored until the ring has finished. |
+| Nether Ring | Sends one clean ring outward from the key, at about 8 keys per second. After a press, that portal ignores further presses for 0.65 seconds; the next press after that starts a new ring, which can overlap the tail of the previous ones. |
 | Nether Heat | Warms the key (and its neighbours a little). Keys you press often glow hotter, going violet, magenta, red, then orange, and cool back down over about 10 seconds. It acts like a live heatmap of what you type. |
 
 The letters and the numpad are always separate ponds.
@@ -34,7 +34,7 @@ Idle: each portal key breathes between ~25% and ~70% brightness over 4 seconds, 
 
 Wave: each portal's footprint (the union of its keys, with dark keys as walls) is covered by a fine 2D grid running a damped wave equation. The gap between the letters and the numpad is a wall too, so they ripple independently. A key press drops a smooth bump at that key. The ring spreads out, bounces off the edges of the glowing area and fades. A key's brightness boost is the mean wave height under it. Edge cells absorb a little, so each bounce is dimmer.
 
-Ring: no simulation. A press starts a ring at the key and its radius grows at 14 keys per second. Each key's brightness is a bump around the ring's front (narrow ahead, wider behind) that fades with distance travelled. The ring ends once it has passed the farthest key.
+Ring: no simulation. A press starts a ring at the key and its radius grows at 8 keys per second. Each key's brightness is a bump around the ring's front (narrow ahead, wider behind) that fades with distance travelled. The ring ends once it has passed the farthest key. A 0.65 second cooldown per portal decides when the next press may start a ring, and a portal can show up to three rings at once so a slow one never cuts off.
 
 Heat: each key has a heat value. A press adds a little to the key and less to keys within about a key's width. Heat decays exponentially. Hotter keys are brighter and shift their hue from violet through magenta and red to orange.
 
